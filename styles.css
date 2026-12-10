@@ -1,0 +1,238 @@
+:root {
+  color-scheme: dark;
+  font-family: Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #07111d;
+}
+
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  background: #07111d;
+}
+
+#hud {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 18px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.scoreboard {
+  display: grid;
+  grid-template-columns: 88px 108px 88px;
+  height: 48px;
+  overflow: hidden;
+  border: 2px solid rgba(255,255,255,.22);
+  border-radius: 7px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.35);
+  transform: skewX(-5deg);
+  background: rgba(7, 16, 30, .82);
+  backdrop-filter: blur(8px);
+}
+
+.team, .clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 27px;
+  text-shadow: 0 2px 3px rgba(0,0,0,.6);
+  transform: skewX(5deg);
+}
+
+.team.blue {
+  background: linear-gradient(135deg, #25aaff, #0758aa);
+  border-right: 1px solid rgba(255,255,255,.2);
+}
+
+.team.orange {
+  background: linear-gradient(135deg, #ffb52a, #dc5b09);
+  border-left: 1px solid rgba(255,255,255,.2);
+}
+
+.clock {
+  font-family: "Arial Black", sans-serif;
+  font-size: 23px;
+  background: rgba(13, 24, 38, .96);
+}
+
+#boostHud {
+  position: fixed;
+  right: 18px;
+  bottom: 62px;
+  width: 150px;
+  text-align: center;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 8px rgba(0,0,0,.5));
+}
+
+#boostNumber {
+  color: white;
+  font-family: "Arial Black", sans-serif;
+  font-size: 27px;
+  text-shadow: 0 2px 5px #000;
+  margin-bottom: 3px;
+}
+
+.boostBar {
+  height: 10px;
+  border: 2px solid rgba(255,255,255,.8);
+  background: rgba(0,0,0,.55);
+  border-radius: 8px;
+  overflow: hidden;
+  transform: skewX(-12deg);
+}
+
+#boostFill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #f4a000, #ffe43b);
+  box-shadow: 0 0 12px #ffc400;
+  transition: width .08s linear;
+}
+
+#goalBanner {
+  position: fixed;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  pointer-events: none;
+  background: radial-gradient(circle, transparent 20%, rgba(0,0,0,.3) 100%);
+  text-align: center;
+  text-shadow: 0 5px 16px #000;
+}
+
+#goalBanner.show { display: flex; }
+
+#goalTeam {
+  color: #66bdff;
+  font-size: clamp(22px, 4vw, 48px);
+  letter-spacing: 5px;
+}
+
+#goalText {
+  color: white;
+  font-size: clamp(70px, 14vw, 150px);
+  font-style: italic;
+  line-height: .85;
+  transform: skewX(-8deg);
+}
+
+#startScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(35, 133, 210, .38), transparent 28%),
+    linear-gradient(160deg, rgba(5,10,18,.75), rgba(2,7,12,.92));
+  backdrop-filter: blur(7px);
+  transition: opacity .4s;
+}
+
+#startScreen.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: white;
+  font-size: clamp(46px, 9vw, 100px);
+  font-style: italic;
+  line-height: .72;
+  letter-spacing: -4px;
+  transform: skewX(-8deg);
+  text-shadow: 0 8px 24px rgba(0,0,0,.75);
+}
+
+.logo strong {
+  color: #ef8d1d;
+  font-size: 1.12em;
+  -webkit-text-stroke: 2px #ffe49a;
+  text-shadow: 5px 5px 0 #194f80;
+}
+
+#startScreen p {
+  color: #b9cfdf;
+  letter-spacing: 7px;
+  font-family: "Arial Black", sans-serif;
+  margin: 28px 0;
+}
+
+#startButton {
+  border: 2px solid #d7efff;
+  border-radius: 4px;
+  padding: 14px 34px;
+  color: #08223b;
+  background: linear-gradient(#aee9ff, #55afe3);
+  box-shadow: 0 7px 0 #236a9e, 0 12px 28px rgba(0,0,0,.5);
+  font-family: "Arial Black", sans-serif;
+  font-size: 17px;
+  cursor: pointer;
+  transform: skewX(-5deg);
+}
+
+#startButton:hover { filter: brightness(1.12); }
+#startButton:active { transform: translateY(5px) skewX(-5deg); box-shadow: 0 2px 0 #236a9e; }
+
+#controls {
+  position: fixed;
+  left: 18px;
+  bottom: 16px;
+  display: flex;
+  gap: 18px;
+  color: rgba(255,255,255,.72);
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+#controls b { color: white; }
+
+#zoomControls {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: white;
+  font-family: Arial, sans-serif;
+  font-size: 13px;
+  text-shadow: 0 2px 4px #000;
+}
+
+#zoomControls button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255,255,255,.7);
+  border-radius: 5px;
+  color: white;
+  background: rgba(7,16,30,.78);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#zoomControls button:hover { background: rgba(38,117,166,.9); }
