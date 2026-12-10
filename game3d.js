@@ -43,13 +43,18 @@ scene.add(orangeLight);
 const arena = new THREE.Group();
 arena.rotation.y = Math.PI / 2;
 scene.add(arena);
+const standardGoals = [];
+const hoopGoals = [];
 const carRoot = new THREE.Group();
 scene.add(carRoot);
 const opponentRoot = new THREE.Group();
 scene.add(opponentRoot);
 const ballRoot = new THREE.Group();
 scene.add(ballRoot);
+let standardBallVisual;
+let puckBallVisual;
 const particles = [];
+const CAR_HITBOX = { halfLength: 33, halfWidth: 18.5, bottom: .7, top: 28 };
 
 const DEFAULT_CAR_STATS = { speed: 60, strength: 60, agility: 60, boost: 60 };
 const MARKET_PREVIEW = [
@@ -88,6 +93,9 @@ const state = {
   blueScore: 0,
   orangeScore: 0,
   goalPause: 0,
+  rumbleEventTimer: 0,
+  rumbleEffectTimer: 0,
+  rumbleEffect: "",
   cameraZoom,
   garageCategory: "body",
   selected: {
@@ -105,8 +113,9 @@ const state = {
   }),
   challengeStats: { goals: 0, flips: 0, aerialTouches: 0 },
   keys: {},
-  touch: { x: 0, y: 0, throttle: 0, steer: 0, brake: false, boost: false, jump: false },
-  touchPointer: null,
+  touch: {
+    leftSteer: false, rightSteer: false, brake: false, boost: false, forward: false
+  },
   jumpPresses: 0,
   bindings: loadJSON("rl3d-bindings", {
     accelerate: "KeyW", brake: "KeyS", left: "KeyA", right: "KeyD",
@@ -117,16 +126,17 @@ const state = {
   previousGamepadButtons: [],
   gamepadInput: { throttle: 0, steer: 0, braking: false, boost: false, jump: false },
   car: {
-    x: 0, z: 170, vx: 0, vz: 0, yaw: 0, boost: 100,
-    jumpVelocity: 0, airborne: false, jumpCount: 0, jumpHeld: false, airPitch: 0,
+    x: 0, z: 170, vx: 0, vz: 0, yaw: 0, boost: 100, spawnX: 0, spawnZ: 170, demoTimer: 0,
+    jumpVelocity: 0, airborne: false, jumpCount: 0, jumpHeld: false, airPitch: 0, airRoll: 0,
     flipAxis: "", flipSign: 0, flipElapsed: 0, flipDuration: .56,
     lastFlipReset: 0, lastBallTouch: 0, airDribbleTouches: 0, lastAerialTouch: 0, airDribbleAwarded: false
   },
+  botCars: [],
   opponent: {
     x: 0, z: -210, vx: 0, vz: 0, yaw: 0, y: 0, jumpVelocity: 0,
-    airborne: false, jumpCooldown: 0, lastBallTouch: 0
+    airborne: false, jumpCooldown: 0, lastBallTouch: 0, demoTimer: 0
   },
-  ball: { x: 0, y: 25, z: 0, vx: 0, vy: 0, vz: 0, radius: 25 },
+  ball: { x: 0, y: 25, z: 0, vx: 0, vy: 0, vz: 0, radius: 25, charge: 0 },
   engineSound: null,
   lastFrame: performance.now(),
   menuTime: 0,
@@ -1041,6 +1051,21 @@ function buildGoal(z, color) {
   makeBox(goal, [1.5, postHeight, depth], [-half / 2, postHeight / 2, (frontZ + backZ) / 2], net, false);
   makeBox(goal, [1.5, postHeight, depth], [half / 2, postHeight / 2, (frontZ + backZ) / 2], net, false);
   arena.add(goal);
+  return goal;
+}
+
+function buildHoop(z, color) {
+  const hoop = new THREE.Group();
+  const frame = material(color, .22, .45, { emissive: color, emissiveIntensity: .7 });
+  const backboard = material("#d4efff", .3, .15, { transparent: true, opacity: .35 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(50, 3.5, 12, 48), frame);
+  ring.position.set(0, 130, z);
+  ring.castShadow = true;
+  hoop.add(ring);
+  makeBox(hoop, [112, 82, 4], [0, 175, z + (z > 0 ? -12 : 12)], backboard, false);
+  makeBox(hoop, [4, 76, 4], [0, 88, z + (z > 0 ? -32 : 32)], frame);
+  arena.add(hoop);
+  return hoop;
 }
 
 function buildStadiumCrowd() {
@@ -1130,8 +1155,10 @@ function buildArena() {
   centerCircle.rotation.x = Math.PI / 2;
   centerCircle.position.y = .16;
   arena.add(centerCircle);
-  buildGoal(-300, "#199dff");
-  buildGoal(300, "#ff8b21");
+  standardGoals.push(buildGoal(-300, "#199dff"));
+  standardGoals.push(buildGoal(300, "#ff8b21"));
+  hoopGoals.push(buildHoop(-260, "#199dff"));
+  hoopGoals.push(buildHoop(260, "#ff8b21"));
 
   const stands = material("#081927", .88, .05);
   makeBox(arena, [1100, 130, 180], [0, 55, -440], stands);
@@ -1400,21 +1427,50 @@ function applyCustomization() {
 }
 
 function buildBall() {
+  standardBallVisual = new THREE.Group();
+  ballRoot.add(standardBallVisual);
   const ball = new THREE.Mesh(
     new THREE.SphereGeometry(25, 32, 24),
     material("#f1f3f5", .33, .08)
   );
   ball.castShadow = true;
   ball.receiveShadow = true;
-  ballRoot.add(ball);
+  standardBallVisual.add(ball);
   const panelMat = material("#192a34", .38, .16, { emissive: "#08131a", emissiveIntensity: .12 });
   for (let i = 0; i < 6; i++) {
     const panel = new THREE.Mesh(new THREE.DodecahedronGeometry(10, 0), panelMat);
     panel.position.set(Math.cos(i * Math.PI / 3) * 16, Math.sin(i * Math.PI / 3) * 16, 17);
     panel.scale.set(.62, .62, .3);
-    ballRoot.add(panel);
+    standardBallVisual.add(panel);
   }
+  puckBallVisual = new THREE.Group();
+  const puckMaterial = material("#e8f7ff", .38, .22);
+  const puck = new THREE.Mesh(new THREE.CylinderGeometry(25, 25, 10, 32), puckMaterial);
+  puck.castShadow = true;
+  puck.receiveShadow = true;
+  puckBallVisual.add(puck);
+  const puckRim = new THREE.Mesh(
+    new THREE.TorusGeometry(23, 1.8, 8, 32),
+    material("#63c8f4", .24, .45, { emissive: "#168fe8", emissiveIntensity: .45 })
+  );
+  puckRim.rotation.x = Math.PI / 2;
+  puckRim.position.y = -2.5;
+  puckBallVisual.add(puckRim);
+  puckBallVisual.visible = false;
+  ballRoot.add(puckBallVisual);
   ballRoot.position.set(0, state.ball.radius, 0);
+}
+
+function getBallVerticalRadius() {
+  return state.matchSetup.mode === "Snow Day" ? 5 : state.ball.radius;
+}
+
+function applyModePresentation() {
+  const mode = state.matchSetup.mode;
+  for (const goal of standardGoals) goal.visible = mode !== "Hoops" && mode !== "Dropshot";
+  for (const goal of hoopGoals) goal.visible = mode === "Hoops";
+  if (standardBallVisual) standardBallVisual.visible = mode !== "Snow Day";
+  if (puckBallVisual) puckBallVisual.visible = mode === "Snow Day";
 }
 
 function buildBoostPads() {
@@ -1437,6 +1493,7 @@ buildArena();
 buildBoostPads();
 createCarModels();
 buildBall();
+applyModePresentation();
 
 function resize() {
   const width = window.innerWidth;
@@ -1460,6 +1517,9 @@ function setScreen(screenId) {
   });
   state.activeScreen = screenId;
   state.running = screenId === "gameView";
+  for (const bot of state.botCars) {
+    if (!bot.primary) bot.model.visible = state.running && bot.car.demoTimer <= 0;
+  }
   if (!state.running) state.jumpPresses = 0;
   document.getElementById("gameHud").classList.toggle("hidden", !state.running);
   updateOrientationHint();
@@ -1469,12 +1529,54 @@ function startMatch() {
   state.blueScore = 0;
   state.orangeScore = 0;
   state.matchTime = state.matchSetup.duration;
+  state.rumbleEventTimer = 18;
+  state.rumbleEffectTimer = 0;
+  state.rumbleEffect = "";
   state.jumpPresses = 0;
   state.challengeStats = { goals: 0, flips: 0, aerialTouches: 0 };
   resetTouchControls();
+  applyModePresentation();
+  configureLocalBots();
   resetPositions();
   setScreen("gameView");
   updateHud();
+}
+
+function updateRumbleMode(dt) {
+  if (state.matchSetup.mode !== "Rumble") {
+    state.rumbleEffect = "";
+    state.rumbleEffectTimer = 0;
+    return;
+  }
+  if (state.rumbleEffectTimer > 0) {
+    state.rumbleEffectTimer = Math.max(0, state.rumbleEffectTimer - dt);
+    if (state.rumbleEffectTimer === 0) state.rumbleEffect = "";
+  }
+  state.rumbleEventTimer -= dt;
+  if (state.rumbleEventTimer > 0) return;
+
+  const events = [
+    { effect: "float", message: "RUMBLE: LOW GRAVITY" },
+    { effect: "slick", message: "RUMBLE: SLICK BALL" },
+    { effect: "gust", message: "RUMBLE: CROSSWIND" }
+  ];
+  const event = events[Math.floor(Math.random() * events.length)];
+  state.rumbleEffect = event.effect;
+  state.rumbleEffectTimer = event.effect === "gust" ? 0 : 8;
+  state.rumbleEventTimer = 22;
+  if (event.effect === "gust") {
+    const windX = (Math.random() - .5) * 220;
+    const windZ = (Math.random() - .5) * 220;
+    state.ball.vx += windX;
+    state.ball.vz += windZ;
+    state.car.vx += windX * .18;
+    state.car.vz += windZ * .18;
+    for (const bot of state.botCars) {
+      bot.car.vx += windX * .18;
+      bot.car.vz += windZ * .18;
+    }
+  }
+  announceMove(event.message);
 }
 
 function returnToMenu() {
@@ -1494,17 +1596,29 @@ function updateMatchSetup() {
   document.querySelectorAll("[data-game-mode]").forEach((button) => {
     button.classList.toggle("selected", button.dataset.gameMode === state.matchSetup.mode);
   });
-  const canStartLocally = state.matchSetup.teamSize === 1 && state.matchSetup.mode === "Soccar";
+  const canStartLocally = ["Soccar", "Heatseeker", "Hoops", "Snow Day", "Dropshot", "Rumble"]
+    .includes(state.matchSetup.mode);
   const status = document.getElementById("matchSetupStatus");
   const launch = document.getElementById("launchMatch");
   launch.disabled = !canStartLocally;
   if (canStartLocally) {
-    status.textContent = "Ready: local 1v1 Standard Soccar against a bot.";
+    const modeName = state.matchSetup.mode === "Soccar" ? "Classic" : state.matchSetup.mode;
+    status.textContent = `Ready: local ${state.matchSetup.teamSize}v${state.matchSetup.teamSize} ${modeName} with AI bots.`;
   } else if (state.matchSetup.mode !== "Soccar") {
     status.textContent = `${state.matchSetup.mode} is selected, but its game rules and arena are not implemented yet.`;
   } else {
-    status.textContent = `${state.matchSetup.teamSize}v${state.matchSetup.teamSize} is selected, but multi-car teams are not implemented yet.`;
+    status.textContent = `${state.matchSetup.teamSize}v${state.matchSetup.teamSize} Classic match is ready.`;
   }
+  const descriptions = {
+    Soccar: "Demolitions are enabled. A goal counts when the ball crosses the goal opening. Mid-match position resets are disabled.",
+    Heatseeker: "Car hits add speed and steer the ball toward the opposing goal. Demolitions are enabled.",
+    Hoops: "Score by sending the ball through an elevated ring. Demolitions are enabled.",
+    "Snow Day": "Play with a low-bounce puck that keeps its momentum. Demolitions are enabled.",
+    Dropshot: "Build charge through car hits, then land the ball in the opposing half to score. Demolitions are enabled.",
+    Rumble: "Random ball and arena effects occur during play. Demolitions are enabled."
+  };
+  document.getElementById("modeDescription").textContent =
+    descriptions[state.matchSetup.mode] || "Select a mode to view its rules.";
 }
 
 document.querySelectorAll("[data-team-size]").forEach((button) => {
@@ -1523,7 +1637,7 @@ document.getElementById("matchDuration").addEventListener("change", (event) => {
   state.matchSetup.duration = Number(event.currentTarget.value);
 });
 document.getElementById("launchMatch").addEventListener("click", () => {
-  if (state.matchSetup.teamSize === 1 && state.matchSetup.mode === "Soccar") startMatch();
+  startMatch();
 });
 document.getElementById("startButton").addEventListener("click", openMatchSetup);
 document.getElementById("openGarage").addEventListener("click", () => {
@@ -1637,7 +1751,6 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   state.keys[event.code] = true;
-  if (event.code === "KeyR" && state.running) resetPositions();
   if (!event.repeat && event.code === state.bindings.jump) {
     state.jumpPresses = Math.min(2, state.jumpPresses + 1);
   }
@@ -1651,52 +1764,11 @@ window.addEventListener("blur", () => {
   resetTouchControls();
 });
 
-const touchStick = document.getElementById("touchStick");
-const stickKnob = document.getElementById("stickKnob");
-touchStick.addEventListener("pointerdown", (event) => {
-  event.preventDefault();
-  state.touchPointer = event.pointerId;
-  touchStick.setPointerCapture(event.pointerId);
-  moveTouchStick(event);
-});
-touchStick.addEventListener("pointermove", (event) => {
-  if (state.touchPointer === event.pointerId) moveTouchStick(event);
-});
-touchStick.addEventListener("pointerup", releaseTouchStick);
-touchStick.addEventListener("pointercancel", releaseTouchStick);
-touchStick.addEventListener("lostpointercapture", releaseTouchStick);
-
-function moveTouchStick(event) {
-  const rect = touchStick.getBoundingClientRect();
-  const maxTravel = rect.width * .34;
-  let dx = event.clientX - (rect.left + rect.width / 2);
-  let dy = event.clientY - (rect.top + rect.height / 2);
-  const distance = Math.hypot(dx, dy);
-  if (distance > maxTravel) {
-    dx *= maxTravel / distance;
-    dy *= maxTravel / distance;
-  }
-  const normalizedX = dx / maxTravel;
-  const normalizedY = dy / maxTravel;
-  state.touch.steer = Math.abs(normalizedX) > .06 ? clamp(normalizedX * 1.35, -1, 1) : 0;
-  state.touch.throttle = Math.abs(normalizedY) > .16 ? -normalizedY : 0;
-  stickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-}
-
-function releaseTouchStick(event) {
-  if (state.touchPointer !== event.pointerId) return;
-  state.touchPointer = null;
-  state.touch.steer = 0;
-  state.touch.throttle = 0;
-  stickKnob.style.transform = "translate(-50%, -50%)";
-}
-
 function bindTouchButton(id, property) {
   const button = document.getElementById(id);
   const press = (event) => {
     event.preventDefault();
     state.touch[property] = true;
-    if (property === "jump") state.jumpPresses = Math.min(2, state.jumpPresses + 1);
     button.classList.add("pressed");
     button.setPointerCapture(event.pointerId);
   };
@@ -1711,15 +1783,18 @@ function bindTouchButton(id, property) {
 }
 
 function resetTouchControls() {
-  state.touchPointer = null;
-  Object.assign(state.touch, { steer: 0, throttle: 0, brake: false, boost: false, jump: false });
-  if (stickKnob) stickKnob.style.transform = "translate(-50%, -50%)";
-  document.querySelectorAll(".touch-action").forEach((button) => button.classList.remove("pressed"));
+  Object.assign(state.touch, {
+    leftSteer: false, rightSteer: false, brake: false, boost: false, forward: false
+  });
+  document.querySelectorAll(".touch-action, .touch-steer-button")
+    .forEach((button) => button.classList.remove("pressed"));
 }
 
-bindTouchButton("touchJump", "jump");
+bindTouchButton("touchForward", "forward");
 bindTouchButton("touchBoost", "boost");
 bindTouchButton("touchBrake", "brake");
+bindTouchButton("touchLeft", "leftSteer");
+bindTouchButton("touchRight", "rightSteer");
 
 window.addEventListener("gamepadconnected", (event) => {
   state.gamepadIndex = event.gamepad.index;
@@ -1780,13 +1855,13 @@ function currentInput() {
   const gamepad = state.gamepadInput;
   const touch = state.touch;
   const gamepadActive = Math.abs(gamepad.steer) > .08 || gamepad.throttle > 0 || gamepad.braking || gamepad.boost || gamepad.jump;
-  const touchActive = Math.abs(touch.steer) > .08 || Math.abs(touch.throttle) > .08 || touch.brake || touch.boost || touch.jump;
+  const touchActive = touch.leftSteer || touch.rightSteer || touch.brake || touch.boost || touch.forward;
   const preferred = gamepadActive ? gamepad : touchActive ? {
-    throttle: touch.brake ? Math.min(touch.throttle, -.7) : touch.throttle,
-    steer: touch.steer,
+    throttle: touch.brake ? -.7 : touch.forward ? 1 : 0,
+    steer: clamp(Number(touch.rightSteer) - Number(touch.leftSteer), -1, 1),
     braking: touch.brake,
     boost: touch.boost,
-    jump: touch.jump
+    jump: false
   } : keyboard;
   return {
     throttle: preferred.throttle,
@@ -1800,35 +1875,112 @@ function currentInput() {
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 function getMaxBoost() { return 70 + state.vehicleStats.boost / 2; }
 
+function makeBotState(spawnX, spawnZ) {
+  return {
+    x: spawnX, z: spawnZ, vx: 0, vz: 0, yaw: 0, y: 0, jumpVelocity: 0,
+    airborne: false, jumpCooldown: 0, lastBallTouch: 0, demoTimer: 0,
+    spawnX, spawnZ
+  };
+}
+
+function configureLocalBots() {
+  for (const bot of state.botCars) {
+    if (!bot.primary) scene.remove(bot.model);
+  }
+  state.botCars = [];
+  state.opponent = makeBotState(0, -210);
+  state.botCars.push({
+    team: "orange", car: state.opponent, model: opponentCar, lane: 0, primary: true
+  });
+
+  const teamSize = state.matchSetup.teamSize;
+  for (let slot = 1; slot < teamSize; slot++) {
+    const laneMagnitude = Math.ceil(slot / 2) * 70;
+    const lane = slot % 2 ? -laneMagnitude : laneMagnitude;
+    const blueCar = makeBotState(lane, 225);
+    const blueModel = carRoot.clone(true);
+    blueModel.children[0].rotation.set(0, 0, 0);
+    scene.add(blueModel);
+    blueModel.traverse((object) => {
+      if (object.isMesh) {
+        object.castShadow = false;
+        object.receiveShadow = false;
+      }
+    });
+    state.botCars.push({
+      team: "blue", car: blueCar, model: blueModel, lane, primary: false
+    });
+
+    const orangeCar = makeBotState(-lane, -225);
+    const orangeModel = opponentCar.clone(true);
+    orangeModel.children[0].rotation.set(0, 0, 0);
+    scene.add(orangeModel);
+    orangeModel.traverse((object) => {
+      if (object.isMesh) {
+        object.castShadow = false;
+        object.receiveShadow = false;
+      }
+    });
+    state.botCars.push({
+      team: "orange", car: orangeCar, model: orangeModel, lane: -lane, primary: false
+    });
+  }
+}
+
 function resetPositions() {
   state.jumpPresses = 0;
   Object.assign(state.car, {
     x: 0, z: 170, vx: 0, vz: 0, yaw: 0, boost: getMaxBoost(),
-    jumpVelocity: 0, airborne: false, jumpCount: 0, jumpHeld: false, airPitch: 0,
+    spawnX: 0, spawnZ: 170,
+    jumpVelocity: 0, airborne: false, jumpCount: 0, jumpHeld: false, airPitch: 0, airRoll: 0,
     flipAxis: "", flipSign: 0, flipElapsed: 0, lastFlipReset: 0, lastBallTouch: 0,
-    airDribbleTouches: 0, lastAerialTouch: 0, airDribbleAwarded: false
+    airDribbleTouches: 0, lastAerialTouch: 0, airDribbleAwarded: false, demoTimer: 0
   });
   Object.assign(state.opponent, {
     x: 0, z: -210, vx: 0, vz: 0, yaw: 0, y: 0, jumpVelocity: 0,
-    airborne: false, jumpCooldown: 0, lastBallTouch: 0
+    airborne: false, jumpCooldown: 0, lastBallTouch: 0, demoTimer: 0,
+    spawnX: 0, spawnZ: -210
   });
-  Object.assign(state.ball, { x: 0, y: state.ball.radius, z: 0, vx: 0, vy: 0, vz: 0 });
+  for (const bot of state.botCars) {
+    Object.assign(bot.car, {
+      x: bot.car.spawnX, z: bot.car.spawnZ, vx: 0, vz: 0, yaw: 0, y: 0,
+      jumpVelocity: 0, airborne: false, jumpCooldown: 0, lastBallTouch: 0, demoTimer: 0
+    });
+    bot.model.visible = true;
+    if (bot.primary) {
+      bot.model.position.set(0, 0, 0);
+    } else {
+      bot.model.position.set(bot.car.z, bot.car.y, -bot.car.x);
+    }
+    bot.model.rotation.set(0, Math.PI / 2, 0);
+  }
+  Object.assign(state.ball, {
+    x: 0, y: getBallVerticalRadius(), z: 0, vx: 0, vy: 0, vz: 0, charge: 0
+  });
   carRoot.position.set(170, 0, 0);
   carRoot.rotation.set(0, Math.PI / 2, 0);
   playerPose.rotation.set(0, 0, 0);
   opponentRoot.position.set(-210, 0, 0);
   opponentRoot.rotation.y = Math.PI / 2;
-  ballRoot.position.set(0, state.ball.radius, 0);
+  ballRoot.position.set(0, getBallVerticalRadius(), 0);
+  ballRoot.rotation.set(0, 0, 0);
 }
 
 function updateCar(dt, input) {
   const car = state.car;
+  if (updateDemoTimer(car, dt)) {
+    carRoot.visible = car.demoTimer <= 0;
+    carRoot.position.set(car.z, 0, -car.x);
+    if (car.demoTimer <= 0) playerPose.rotation.set(0, 0, 0);
+    carRoot.rotation.set(0, car.yaw + Math.PI / 2, 0);
+    return;
+  }
   const throttle = input.throttle;
   const jumpPressed = input.jumpPressed || (input.jump && !car.jumpHeld);
   car.jumpHeld = input.jump;
   const speed = Math.hypot(car.vx, car.vz);
-  car.yaw -= input.steer * (2.9 + Math.min(speed / 170, 1) * 1.05) *
-    (.75 + state.vehicleStats.agility / 240) * dt;
+  const steering = car.airborne ? 1.35 : .75 + state.vehicleStats.agility / 240;
+  car.yaw -= input.steer * (2.9 + Math.min(speed / 170, 1) * 1.05) * steering * dt;
   if (throttle) {
     const acceleratingAgainstMotion = speed > 8 && Math.sign(throttle) !== Math.sign(car.vx * -Math.sin(car.yaw) + car.vz * -Math.cos(car.yaw));
     const accel = input.boost && car.boost > 0 && throttle > 0 ? 310 : (acceleratingAgainstMotion ? 370 : 225);
@@ -1872,7 +2024,12 @@ function updateCar(dt, input) {
   if (car.airborne) {
     car.jumpVelocity -= 480 * dt;
     carRoot.position.y += car.jumpVelocity * dt;
-    car.airPitch += (clamp(input.throttle, -1, 1) * .72 - car.airPitch) * (1 - Math.exp(-dt * 3.2));
+    car.airPitch = clamp(
+      car.airPitch + (clamp(input.throttle, -1, 1) * .85 - car.airPitch) * (1 - Math.exp(-dt * 3.2)),
+      -.85,
+      .85
+    );
+    car.airRoll += input.steer * 2.2 * dt;
     if (carRoot.position.y <= 0) {
       carRoot.position.y = 0;
       car.airborne = false;
@@ -1882,11 +2039,13 @@ function updateCar(dt, input) {
       car.flipSign = 0;
       car.flipElapsed = 0;
       car.airPitch = 0;
+      car.airRoll = 0;
       car.airDribbleTouches = 0;
       car.airDribbleAwarded = false;
     }
   } else {
     car.airPitch *= Math.exp(-dt * 7);
+    car.airRoll *= Math.exp(-dt * 7);
   }
   carRoot.position.x = car.z;
   carRoot.position.z = -car.x;
@@ -1898,7 +2057,7 @@ function updateCar(dt, input) {
     playerPose.rotation.set(
       car.flipAxis === "x" ? car.airPitch + rotation : car.airPitch,
       0,
-      car.flipAxis === "z" ? rotation : 0
+      (car.flipAxis === "z" ? rotation : 0) + car.airRoll
     );
     if (car.flipElapsed >= car.flipDuration) {
       car.flipAxis = "";
@@ -1906,7 +2065,7 @@ function updateCar(dt, input) {
       playerPose.rotation.set(car.airPitch, 0, 0);
     }
   } else {
-    playerPose.rotation.set(car.airPitch, 0, 0);
+    playerPose.rotation.set(car.airPitch, 0, car.airRoll);
   }
   for (const wheel of wheelMeshes) {
     wheel.tire.rotation.x += speed * dt * .025;
@@ -1948,12 +2107,24 @@ function startAerialFlip(car, input) {
 }
 
 function updateOpponent(dt) {
-  const opponent = state.opponent;
+  for (const bot of state.botCars) updateAiCar(bot, dt);
+}
+
+function updateAiCar(bot, dt) {
+  const opponent = bot.car;
   const ball = state.ball;
+  if (updateDemoTimer(opponent, dt)) {
+    bot.model.visible = opponent.demoTimer <= 0;
+    syncBotModel(bot);
+    return;
+  }
   opponent.jumpCooldown = Math.max(0, opponent.jumpCooldown - dt);
 
-  const ownGoalZ = -300;
-  const timeToGoal = ball.vz < -18 ? (ownGoalZ - ball.z) / ball.vz : -1;
+  const teamDirection = bot.team === "orange" ? -1 : 1;
+  const ownGoalZ = teamDirection * 300;
+  const timeToGoal = Math.sign(ball.vz) === teamDirection && Math.abs(ball.vz) > 18
+    ? (ownGoalZ - ball.z) / ball.vz
+    : -1;
   const goalThreat = timeToGoal > 0 && timeToGoal < 3.2;
   const safeGoalTime = goalThreat ? timeToGoal : 0;
   const goalX = clamp(ball.x + ball.vx * safeGoalTime, -430, 430);
@@ -1966,9 +2137,11 @@ function updateOpponent(dt) {
   let targetZ;
 
   if (defending) {
-    const blockTime = ball.vz < -18 ? clamp((-255 - ball.z) / ball.vz, 0, 1.4) : 0;
+    const blockTime = timeToGoal > 0
+      ? clamp((teamDirection * 255 - ball.z) / ball.vz, 0, 1.4)
+      : 0;
     targetX = clamp(ball.x + ball.vx * blockTime, -105, 105);
-    targetZ = ball.z < -245 ? -282 : -250;
+    targetZ = teamDirection * (ball.z * teamDirection > 245 ? 282 : 250);
   } else {
     const fromGoalX = predictedX;
     const fromGoalZ = predictedZ - ownGoalZ;
@@ -1976,6 +2149,7 @@ function updateOpponent(dt) {
     targetX = predictedX - fromGoalX / length * 48;
     targetZ = predictedZ - fromGoalZ / length * 48;
   }
+  targetX = clamp(targetX + bot.lane, -390, 390);
 
   const targetDeltaX = targetX - opponent.x;
   const targetDeltaZ = targetZ - opponent.z;
@@ -2018,58 +2192,221 @@ function updateOpponent(dt) {
     }
   }
 
-  opponentCar.position.set(opponent.z, opponent.y, -opponent.x);
-  opponentCar.rotation.y = opponent.yaw + Math.PI / 2;
+  syncBotModel(bot);
+}
+
+function syncBotModel(bot) {
+  bot.model.position.set(bot.car.z, bot.car.y, -bot.car.x);
+  bot.model.rotation.y = bot.car.yaw + Math.PI / 2;
+}
+
+function updateDemoTimer(car, dt) {
+  if (car.demoTimer <= 0) return false;
+  car.demoTimer = Math.max(0, car.demoTimer - dt);
+  if (car.demoTimer === 0) {
+    Object.assign(car, {
+      x: car.spawnX, z: car.spawnZ, vx: 0, vz: 0, yaw: 0, y: 0,
+      jumpVelocity: 0, airborne: false, jumpCount: 0, jumpHeld: false,
+      airPitch: 0, airRoll: 0, flipAxis: "", flipSign: 0, flipElapsed: 0,
+      jumpCooldown: 0, lastBallTouch: 0
+    });
+  }
+  return true;
+}
+
+function carAxes(car) {
+  return {
+    forward: { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) },
+    side: { x: Math.cos(car.yaw), z: -Math.sin(car.yaw) }
+  };
+}
+
+function getCarOverlap(first, second) {
+  const firstAxes = carAxes(first.car);
+  const secondAxes = carAxes(second.car);
+  const deltaX = second.car.x - first.car.x;
+  const deltaZ = second.car.z - first.car.z;
+  let minimumOverlap = Infinity;
+  let collisionAxis = null;
+  for (const axis of [
+    firstAxes.forward, firstAxes.side, secondAxes.forward, secondAxes.side
+  ]) {
+    const firstRadius =
+      CAR_HITBOX.halfLength * Math.abs(axis.x * firstAxes.forward.x + axis.z * firstAxes.forward.z) +
+      CAR_HITBOX.halfWidth * Math.abs(axis.x * firstAxes.side.x + axis.z * firstAxes.side.z);
+    const secondRadius =
+      CAR_HITBOX.halfLength * Math.abs(axis.x * secondAxes.forward.x + axis.z * secondAxes.forward.z) +
+      CAR_HITBOX.halfWidth * Math.abs(axis.x * secondAxes.side.x + axis.z * secondAxes.side.z);
+    const signedDistance = deltaX * axis.x + deltaZ * axis.z;
+    const overlap = firstRadius + secondRadius - Math.abs(signedDistance);
+    if (overlap <= 0) return null;
+    if (overlap < minimumOverlap) {
+      minimumOverlap = overlap;
+      const direction = signedDistance < 0 ? -1 : 1;
+      collisionAxis = { x: axis.x * direction, z: axis.z * direction };
+    }
+  }
+
+  const firstY = first.player ? carRoot.position.y : first.car.y;
+  const secondY = second.player ? carRoot.position.y : second.car.y;
+  if (
+    firstY + CAR_HITBOX.top <= secondY + CAR_HITBOX.bottom ||
+    secondY + CAR_HITBOX.top <= firstY + CAR_HITBOX.bottom
+  ) return null;
+  return { depth: minimumOverlap, axis: collisionAxis };
+}
+
+function canDemolish(attacker, victim) {
+  const dx = victim.car.x - attacker.car.x;
+  const dz = victim.car.z - attacker.car.z;
+  const distance = Math.hypot(dx, dz) || 1;
+  const axes = carAxes(attacker.car);
+  const facing = (axes.forward.x * dx + axes.forward.z * dz) / distance;
+  return Math.hypot(attacker.car.vx, attacker.car.vz) >= 285 && facing >= .72;
+}
+
+function demolishCar(target, causedByPlayer = false) {
+  target.car.demoTimer = 2.5;
+  target.car.vx = 0;
+  target.car.vz = 0;
+  target.car.airborne = false;
+  target.car.y = 0;
+  target.model.visible = false;
+  if (target.player || causedByPlayer) announceMove(target.player ? "DEMOLISHED!" : "DEMOLITION!");
+}
+
+function resolveCarCollisions() {
+  const cars = [
+    { team: "blue", car: state.car, model: carRoot, player: true },
+    ...state.botCars.filter((bot) => bot.car.demoTimer <= 0)
+  ].filter((entry) => entry.car.demoTimer <= 0);
+
+  for (let firstIndex = 0; firstIndex < cars.length; firstIndex++) {
+    for (let secondIndex = firstIndex + 1; secondIndex < cars.length; secondIndex++) {
+      const first = cars[firstIndex];
+      const second = cars[secondIndex];
+      const overlap = getCarOverlap(first, second);
+      if (!overlap) continue;
+
+      const firstDemolishes = first.team !== second.team && canDemolish(first, second);
+      const secondDemolishes = first.team !== second.team && canDemolish(second, first);
+      if (firstDemolishes || secondDemolishes) {
+        if (firstDemolishes) demolishCar(second, first.player);
+        if (secondDemolishes) demolishCar(first, second.player);
+        continue;
+      }
+
+      const separation = overlap.depth / 2 + .01;
+      first.car.x -= overlap.axis.x * separation;
+      first.car.z -= overlap.axis.z * separation;
+      second.car.x += overlap.axis.x * separation;
+      second.car.z += overlap.axis.z * separation;
+      const relativeSpeed =
+        (second.car.vx - first.car.vx) * overlap.axis.x +
+        (second.car.vz - first.car.vz) * overlap.axis.z;
+      if (relativeSpeed < 0) {
+        const impulse = -relativeSpeed * .35;
+        first.car.vx -= overlap.axis.x * impulse;
+        first.car.vz -= overlap.axis.z * impulse;
+        second.car.vx += overlap.axis.x * impulse;
+        second.car.vz += overlap.axis.z * impulse;
+      }
+    }
+  }
 }
 
 function tryFlipReset() {
   const car = state.car;
   const ball = state.ball;
   const now = performance.now();
-  if (!car.airborne || car.jumpCount < 2 || ball.y < carRoot.position.y + 20 || now - car.lastFlipReset < 450) return;
-
-  const wheelX = 18.72;
-  const wheelZ = 20.16;
-  const wheelY = carRoot.position.y + 8.28;
-  const contactDistance = ball.radius + 12;
-  let contacts = 0;
-  for (const side of [-1, 1]) {
-    for (const length of [-1, 1]) {
-      const localX = side * wheelX;
-      const localZ = length * wheelZ;
-      const pointX = car.x + localX * Math.cos(car.yaw) + localZ * Math.sin(car.yaw);
-      const pointZ = car.z - localX * Math.sin(car.yaw) + localZ * Math.cos(car.yaw);
-      const dx = ball.x - pointX;
-      const dy = ball.y - wheelY;
-      const dz = ball.z - pointZ;
-      if (dx * dx + dy * dy + dz * dz <= contactDistance * contactDistance) contacts++;
-    }
-  }
-  if (contacts >= 3) {
+  if (!car.airborne || now - car.lastFlipReset < 450) return;
+  const forwardX = -Math.sin(car.yaw);
+  const forwardZ = -Math.cos(car.yaw);
+  const rightX = Math.cos(car.yaw);
+  const rightZ = -Math.sin(car.yaw);
+  const dx = ball.x - car.x;
+  const dz = ball.z - car.z;
+  const along = dx * forwardX + dz * forwardZ;
+  const across = dx * rightX + dz * rightZ;
+  const undersideY = carRoot.position.y + 8.28;
+  if (
+    Math.abs(along) <= CAR_HITBOX.halfLength &&
+    Math.abs(across) <= CAR_HITBOX.halfWidth &&
+    Math.abs(ball.y - undersideY) <= getBallVerticalRadius() + 5
+  ) {
     car.jumpCount = 1;
     car.lastFlipReset = now;
     announceMove("FLIP RESET!");
   }
 }
 
-function collideCarBall(car, carY = 0, isPlayer = false) {
+function collideCarBall(car, carY = 0, isPlayer = false, team = isPlayer ? "blue" : "orange") {
   const ball = state.ball;
   const dx = ball.x - car.x;
   const dz = ball.z - car.z;
-  const distance = Math.hypot(dx, dz) || .001;
-  const minimum = 45;
-  const verticalOverlap = ball.y + ball.radius > carY && ball.y - ball.radius < carY + 40;
-  if (distance < minimum && verticalOverlap) {
-    const nx = dx / distance;
-    const nz = dz / distance;
-    ball.x = car.x + nx * minimum;
-    ball.z = car.z + nz * minimum;
+  const forwardX = -Math.sin(car.yaw);
+  const forwardZ = -Math.cos(car.yaw);
+  const rightX = Math.cos(car.yaw);
+  const rightZ = -Math.sin(car.yaw);
+  const along = dx * forwardX + dz * forwardZ;
+  const across = dx * rightX + dz * rightZ;
+  const nearestAlong = clamp(along, -CAR_HITBOX.halfLength, CAR_HITBOX.halfLength);
+  const nearestAcross = clamp(across, -CAR_HITBOX.halfWidth, CAR_HITBOX.halfWidth);
+  const nearestY = clamp(ball.y - carY, CAR_HITBOX.bottom, CAR_HITBOX.top) + carY;
+  const nearestX = car.x + forwardX * nearestAlong + rightX * nearestAcross;
+  const nearestZ = car.z + forwardZ * nearestAlong + rightZ * nearestAcross;
+  const verticalRadius = getBallVerticalRadius();
+  const verticalScale = ball.radius / verticalRadius;
+  let normalX = ball.x - nearestX;
+  let normalY = ball.y - nearestY;
+  let normalZ = ball.z - nearestZ;
+  const distance = Math.hypot(normalX, normalY * verticalScale, normalZ);
+  if (distance < ball.radius) {
+    if (distance < .001) {
+      normalX = 0;
+      normalY = 1;
+      normalZ = 0;
+      if (along < -CAR_HITBOX.halfLength || along > CAR_HITBOX.halfLength) {
+        normalX = forwardX * Math.sign(along);
+        normalY = 0;
+        normalZ = forwardZ * Math.sign(along);
+      } else if (across < -CAR_HITBOX.halfWidth || across > CAR_HITBOX.halfWidth) {
+        normalX = rightX * Math.sign(across);
+        normalY = 0;
+        normalZ = rightZ * Math.sign(across);
+      } else if (ball.y - carY < (CAR_HITBOX.bottom + CAR_HITBOX.top) / 2) {
+        normalY = -1;
+      }
+    } else {
+      const gradientY = normalY * verticalScale * verticalScale;
+      const gradientLength = Math.hypot(normalX, gradientY, normalZ);
+      normalX /= gradientLength;
+      normalY = gradientY / gradientLength;
+      normalZ /= gradientLength;
+    }
+    const penetration = ball.radius - distance + .01;
+    ball.x += normalX * penetration;
+    ball.y += normalY * penetration;
+    ball.z += normalZ * penetration;
     const now = performance.now();
     if (now - car.lastBallTouch > 120) {
       const speed = Math.hypot(car.vx, car.vz);
       const impactMultiplier = isPlayer ? .7 + state.vehicleStats.strength / 200 : 1;
-      ball.vx += (nx * 90 + car.vx * .38) * impactMultiplier;
-      ball.vz += (nz * 90 + car.vz * .38) * impactMultiplier;
+      ball.vx += (normalX * 90 + car.vx * .38) * impactMultiplier;
+      ball.vy += normalY * 90 * impactMultiplier;
+      ball.vz += (normalZ * 90 + car.vz * .38) * impactMultiplier;
+      if (state.matchSetup.mode === "Heatseeker") {
+        const targetZ = team === "blue" ? -300 : 300;
+        const aimX = -ball.x;
+        const aimZ = targetZ - ball.z;
+        const aimLength = Math.hypot(aimX, aimZ) || 1;
+        const targetSpeed = Math.min(520, Math.max(220, Math.hypot(ball.vx, ball.vz) + 55));
+        ball.vx = aimX / aimLength * targetSpeed;
+        ball.vz = aimZ / aimLength * targetSpeed;
+      } else if (state.matchSetup.mode === "Dropshot") {
+        ball.charge = Math.min(5, (ball.charge || 0) + 1);
+        if (isPlayer && ball.charge === 3) announceMove("BALL CHARGED!");
+      }
       const roofTouch = ball.y > carY + 22;
       ball.vy = Math.max(ball.vy, roofTouch ? 75 + Math.min(speed * .24, 95) : 18);
       car.lastBallTouch = now;
@@ -2094,15 +2431,33 @@ function collideCarBall(car, carY = 0, isPlayer = false) {
 
 function updateBall(dt) {
   const ball = state.ball;
-  ball.vy -= 480 * dt;
+  const mode = state.matchSetup.mode;
+  const previousZ = ball.z;
+  const ballHalfHeight = getBallVerticalRadius();
+  const gravity = mode === "Snow Day" ? 620
+    : mode === "Rumble" && state.rumbleEffect === "float" ? 230
+      : 480;
+  ball.vy -= gravity * dt;
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
   ball.z += ball.vz * dt;
-  ball.vx *= Math.exp(-.4 * dt);
-  ball.vz *= Math.exp(-.4 * dt);
-  if (ball.y < ball.radius) {
-    ball.y = ball.radius;
-    ball.vy = Math.abs(ball.vy) > 25 ? Math.abs(ball.vy) * .63 : 0;
+  const drag = mode === "Snow Day" ? .12
+    : mode === "Rumble" && state.rumbleEffect === "slick" ? .06
+      : .4;
+  ball.vx *= Math.exp(-drag * dt);
+  ball.vz *= Math.exp(-drag * dt);
+  if (ball.y < ballHalfHeight) {
+    ball.y = ballHalfHeight;
+    if (mode === "Dropshot" && ball.charge >= 3 && Math.abs(ball.z) > 70) {
+      scoreGoal(ball.z > 0 ? "orange" : "blue");
+      ball.charge = 0;
+      ballRoot.position.set(ball.z, ball.y, -ball.x);
+      return;
+    }
+    ball.vy = Math.abs(ball.vy) > 25
+      ? Math.abs(ball.vy) * (mode === "Snow Day" ? .16 : .63)
+      : 0;
+    if (mode === "Dropshot") ball.charge = 0;
   }
 
   const halfX = 450 - ball.radius;
@@ -2110,10 +2465,15 @@ function updateBall(dt) {
     ball.x = clamp(ball.x, -halfX, halfX);
     ball.vx *= -.72;
   }
-  const goalMouth = Math.abs(ball.x) < 105 - ball.radius && ball.y < 75 - ball.radius;
-  if (ball.z < -300 && goalMouth) {
+  const goalMouth = Math.abs(ball.x) < 105 - ball.radius && ball.y < 75 - ballHalfHeight;
+  const hoopMouth = Math.hypot(ball.x, ball.y - 130) < 50 - ball.radius;
+  if (mode === "Hoops" && previousZ > -260 && ball.z <= -260 && hoopMouth) {
+    scoreGoal("blue");
+  } else if (mode === "Hoops" && previousZ < 260 && ball.z >= 260 && hoopMouth) {
     scoreGoal("orange");
-  } else if (ball.z > 300 && goalMouth) {
+  } else if (mode !== "Dropshot" && mode !== "Hoops" && ball.z < -300 && goalMouth) {
+    scoreGoal("orange");
+  } else if (mode !== "Dropshot" && mode !== "Hoops" && ball.z > 300 && goalMouth) {
     scoreGoal("blue");
   } else if (ball.z < -294 || ball.z > 294) {
     ball.z = clamp(ball.z, -294, 294);
@@ -2124,8 +2484,10 @@ function updateBall(dt) {
     ball.vy *= -.35;
   }
   tryFlipReset();
-  collideCarBall(state.car, carRoot.position.y, true);
-  collideCarBall(state.opponent, state.opponent.y);
+  if (state.car.demoTimer <= 0) collideCarBall(state.car, carRoot.position.y, true, "blue");
+  for (const bot of state.botCars) {
+    if (bot.car.demoTimer <= 0) collideCarBall(bot.car, bot.car.y, false, bot.team);
+  }
   ballRoot.position.set(ball.z, ball.y, -ball.x);
   ballRoot.rotation.x += ball.vz * dt * .018;
   ballRoot.rotation.z -= ball.vx * dt * .018;
@@ -2237,8 +2599,10 @@ function updateSimulation(dt) {
   const input = currentInput();
   input.jumpPressed = state.jumpPresses > 0;
   if (input.jumpPressed) state.jumpPresses--;
+  updateRumbleMode(dt);
   updateCar(dt, input);
   updateOpponent(dt);
+  resolveCarCollisions();
   updateBall(dt);
   updateHud();
 }

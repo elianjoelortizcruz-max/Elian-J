@@ -45,7 +45,7 @@ button { color: inherit; }
 
 #mainMenu {
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 28px clamp(24px, 5vw, 76px) 20px;
   background:
     linear-gradient(90deg, rgba(2, 8, 15, .87), rgba(2, 8, 15, .63) 38%, rgba(2, 8, 15, .1) 76%),
@@ -813,55 +813,53 @@ button.party-slot:hover { border-color: var(--cyan); color: var(--cyan); }
     inset: auto 0 max(12px, env(safe-area-inset-bottom));
     display: flex;
     align-items: flex-end;
-    justify-content: space-between;
-    padding: 0 20px;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 0 12px;
     pointer-events: none;
     touch-action: none;
   }
-  .touch-stick {
-    position: relative;
-    display: grid;
-    width: 142px;
-    height: 142px;
-    place-items: center;
-    pointer-events: auto;
-    touch-action: none;
-    color: #d7e9f4;
-    font: 800 9px Arial,sans-serif;
-    text-shadow: 0 2px 5px #000;
-  }
-  .stick-ring {
+  .touch-forward-control {
     position: absolute;
-    inset: 0;
-    border: 1px solid rgba(208,238,255,.55);
-    border-radius: 50%;
-    background: rgba(5,18,31,.45);
-    box-shadow: inset 0 0 20px #0008, 0 4px 18px #0005;
+    left: 12px;
+    bottom: 0;
+    pointer-events: auto;
   }
-  .stick-knob {
+  .touch-steering {
     position: absolute;
     left: 50%;
-    top: 50%;
-    width: 58px;
-    height: 58px;
-    border: 1px solid #d5f3ffb8;
-    border-radius: 50%;
-    background: linear-gradient(145deg, #4aa9d9dd, #164369ee);
-    box-shadow: 0 3px 12px #0009;
-    transform: translate(-50%,-50%);
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: clamp(4px, 1vw, 8px);
+    pointer-events: auto;
+    transform: translateX(-50%);
   }
-  .touch-stick span { position: absolute; bottom: -19px; white-space: nowrap; }
+  .touch-steer-button {
+    width: clamp(44px, 7vw, 54px);
+    height: clamp(56px, 12vw, 70px);
+    border: 1px solid rgba(219,241,255,.75);
+    border-radius: 14px;
+    background: rgba(10,30,49,.78);
+    box-shadow: 0 4px 14px #0008;
+    color: #d7e9f4;
+    font: 900 25px Arial,sans-serif;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .touch-steer-button:active, .touch-steer-button.pressed { transform: scale(.94); filter: brightness(1.35); }
   .touch-buttons {
     display: grid;
-    grid-template-columns: repeat(2, 70px);
+    grid-template-columns: clamp(54px, 9vw, 70px);
     grid-template-rows: 58px 58px;
     align-items: end;
     gap: 8px;
     pointer-events: auto;
   }
   .touch-action {
-    width: 64px;
-    height: 54px;
+    width: clamp(48px, 14vw, 64px);
+    height: clamp(46px, 13vw, 54px);
     border: 1px solid rgba(219,241,255,.75);
     border-radius: 50%;
     background: rgba(10,30,49,.78);
@@ -873,9 +871,9 @@ button.party-slot:hover { border-color: var(--cyan); color: var(--cyan); }
     -webkit-user-select: none;
   }
   .touch-action:active, .touch-action.pressed { transform: scale(.94); filter: brightness(1.35); }
-  .jump-button { border-color: #9de6ff; color: #bcf0ff; }
+  .forward-button { border-color: #9de6ff; color: #bcf0ff; font-size: 30px; line-height: 1; }
   .boost-button { border-color: #ffd35a; color: #ffe193; }
-  .brake-button { border-color: #ff9a79; color: #ffc0a8; grid-column: 2; }
+  .brake-button { border-color: #ff9a79; color: #ffc0a8; }
   #zoomControls { bottom: max(155px, calc(env(safe-area-inset-bottom) + 145px)); }
   #matchControls { display: none; }
 }

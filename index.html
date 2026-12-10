@@ -23,7 +23,7 @@
       <div class="boostLabel">BOOST <span id="boostNumber">100</span></div>
       <div class="boostBar"><div id="boostFill"></div></div>
     </div>
-    <div id="matchControls">WASD / LEFT STICK · JUMP TWICE TO FLIP · AIR TOUCH TO RESET · R RESET</div>
+    <div id="matchControls">WASD / LEFT STICK · AIR: STEER TO ROLL, THROTTLE TO PITCH · UNDERSIDE BALL TOUCH RESTORES YOUR FLIP</div>
     <div id="actionToast" aria-live="polite"></div>
     <div id="zoomControls" aria-label="Camera zoom controls">
       <button id="zoomOut" aria-label="Zoom out">−</button>
@@ -31,13 +31,14 @@
       <button id="zoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="mobileControls" aria-label="Touch driving controls">
-      <div id="touchStick" class="touch-stick">
-        <div class="stick-ring"></div>
-        <div id="stickKnob" class="stick-knob"></div>
-        <span>STEER · DRIVE</span>
+      <div class="touch-forward-control">
+        <button id="touchForward" class="touch-action forward-button" type="button" aria-label="Drive forward" title="Drive forward">↑</button>
+      </div>
+      <div class="touch-steering" role="group" aria-label="Steering arrows">
+        <button id="touchLeft" class="touch-steer-button" type="button" aria-label="Turn left">←</button>
+        <button id="touchRight" class="touch-steer-button" type="button" aria-label="Turn right">→</button>
       </div>
       <div class="touch-buttons">
-        <button id="touchJump" class="touch-action jump-button">JUMP / FLIP</button>
         <button id="touchBoost" class="touch-action boost-button">BOOST</button>
         <button id="touchBrake" class="touch-action brake-button">BRAKE</button>
       </div>
@@ -143,19 +144,19 @@
           <button class="setup-option" data-team-size="5">5v5</button>
           <button class="setup-option" data-team-size="6">6v6</button>
         </div>
-        <p>Additional team sizes need multi-car teams and online lobby support.</p>
+        <p>Local matches fill each team with AI bots.</p>
       </div>
       <div class="setup-card">
         <h3>GAME MODE</h3>
         <div id="gameModeOptions" class="setup-options mode-options" role="group" aria-label="Game mode">
-          <button class="setup-option selected" data-game-mode="Soccar">Standard Soccar</button>
+          <button class="setup-option selected" data-game-mode="Soccar">Classic</button>
           <button class="setup-option" data-game-mode="Heatseeker">Heatseeker</button>
           <button class="setup-option" data-game-mode="Hoops">Hoops</button>
           <button class="setup-option" data-game-mode="Snow Day">Snow Day</button>
           <button class="setup-option" data-game-mode="Dropshot">Dropshot</button>
           <button class="setup-option" data-game-mode="Rumble">Rumble</button>
         </div>
-        <p>Only Standard Soccar is playable in this build. Other modes need their own rules and arenas before they can be started.</p>
+        <p id="modeDescription">Demolitions are enabled. A goal counts when the ball crosses the goal opening. Mid-match position resets are disabled.</p>
       </div>
       <div class="setup-card private-match-settings">
         <h3>PRIVATE MATCH SETTINGS</h3>
@@ -167,10 +168,10 @@
             <option value="480">8 minutes</option>
           </select>
         </div>
-        <p>Private online lobbies and the 30-minute player wait are unavailable until sign-in and matchmaking are connected. Local practice starts against a bot immediately.</p>
+        <p>Online matches with real players require a secure game server and are not available yet. Local matches use AI bots.</p>
       </div>
       <div class="setup-actions">
-        <p id="matchSetupStatus" role="status">Ready: local 1v1 Standard Soccar against a bot.</p>
+        <p id="matchSetupStatus" role="status">Ready: local 1v1 Classic with AI bots.</p>
         <button id="launchMatch" class="primary-button">START LOCAL MATCH <span>→</span></button>
       </div>
     </div>
@@ -336,8 +337,10 @@
         <h3>IPHONE / TOUCH CONTROLS</h3>
         <p>Touch controls appear automatically during a match on iPhones and other touchscreens. For the best view, rotate your phone to landscape.</p>
         <div class="ps-controls">
-          <span><b>LEFT STICK</b> Drag to steer and drive forward / reverse</span>
-          <span><b>JUMP / FLIP</b> Tap once to jump, again in midair to flip</span>
+          <span><b>← / →</b> Hold the side-by-side arrows to turn left or right</span>
+          <span><b>↑</b> Hold to drive forward</span>
+          <span><b>AIR CONTROL</b> Use ← / → to steer and roll; ↑ accelerates and pitches forward</span>
+          <span><b>FLIP RESET</b> Touch the ball with the underside of your car in midair</span>
           <span><b>BOOST</b> Hold to boost while driving</span>
           <span><b>BRAKE</b> Hold to slow down or reverse</span>
         </div>
