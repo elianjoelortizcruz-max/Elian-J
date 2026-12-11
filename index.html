@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <title>Elian AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <button class="brand" id="brandButton" aria-label="Start a new chat">
+          <span class="brand-mark">E</span>
+          <span>Elian</span>
+        </button>
+        <button class="icon-button" id="closeSidebar" aria-label="Close sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M16 7l-5 5 5 5M11 12h10"/></svg>
+        </button>
+      </div>
+
+      <button class="new-chat" id="newChat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New chat</span>
+        <kbd>⌘ K</kbd>
+      </button>
+
+      <nav class="history" aria-label="Chat history">
+        <p class="history-label">Recent</p>
+        <div id="historyList"></div>
+      </nav>
+
+      <div class="library-actions">
+        <button id="importChats">Import chats</button>
+        <button id="exportChats">Export chats</button>
+        <input type="file" id="backupInput" accept=".json,application/json" hidden />
+      </div>
+
+      <div class="sidebar-bottom">
+        <button class="profile-button" id="settingsButton">
+          <span class="profile-avatar">E</span>
+          <span>
+            <strong>Elian</strong>
+            <small>Personal workspace</small>
+          </span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <main class="chat-shell">
+      <header class="topbar">
+        <button class="icon-button menu-button" id="openSidebar" aria-label="Open sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <button class="model-picker" id="modelPicker" aria-label="Configure AI model">
+          <span id="modelName">Elian 1.0</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+        </button>
+        <button class="icon-button" id="shareConversation" aria-label="Share conversation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="m8 11 8-5M8 13l8 5"/></svg>
+        </button>
+      </header>
+
+      <section class="conversation" id="conversation" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <div class="welcome-mark">E</div>
+          <h1>Good evening, Elian</h1>
+          <p>What can I help you with?</p>
+        </div>
+      </section>
+
+      <div class="composer-wrap">
+        <div class="suggestions" id="suggestions">
+          <button data-prompt="Write a polished essay about [topic]. Include a clear thesis, structured arguments, and a concise conclusion." data-mode="write">Write an essay</button>
+          <button data-prompt="Summarize the following text in clear, concise bullet points: [paste text]" data-mode="write">Summarize text</button>
+          <button data-prompt="Write an engaging short story about [idea]. Give it a strong opening, vivid details, and a satisfying ending." data-mode="write">Create a story</button>
+          <button data-prompt="Create an original image or poster: [describe the subject, style, colors, and any text]." data-mode="image">Make an image</button>
+        </div>
+        <form class="composer" id="composer">
+          <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Ask Elian anything..." aria-label="Message Elian"></textarea>
+          <div class="composer-actions">
+            <button type="button" class="attach-button" id="attachButton" aria-label="Attach file">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </button>
+            <input type="file" id="fileInput" accept=".txt,.md,.csv,.json,.html,.xml,image/*" hidden />
+            <button type="submit" class="send-button" id="sendButton" aria-label="Send message" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </div>
+        </form>
+        <p class="disclaimer">Elian can make mistakes. Check important information.</p>
+      </div>
+    </main>
+
+    <div class="modal-backdrop" id="modalBackdrop" hidden>
+      <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="modal-header">
+          <h2 id="settingsTitle">AI connection</h2>
+          <button class="icon-button" id="closeSettings" aria-label="Close settings">
+            <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <label>
+          API endpoint
+          <input id="apiEndpoint" type="url" placeholder="https://api.openai.com/v1" />
+        </label>
+        <label>
+          API key
+          <input id="apiKey" type="password" placeholder="Stored only in this browser" />
+        </label>
+        <label>
+          Model
+          <input id="apiModel" type="text" placeholder="gpt-4o-mini" />
+        </label>
+        <label>
+          Image model
+          <input id="imageModel" type="text" placeholder="dall-e-3" />
+        </label>
+        <p class="settings-note">For local or OpenAI-compatible services. Image generation requires an endpoint that supports <code>/images/generations</code>. This browser-only demo stores the key locally; use a secure server-side proxy before publishing to the public.</p>
+        <button class="save-button" id="saveSettings">Save connection</button>
+      </section>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
